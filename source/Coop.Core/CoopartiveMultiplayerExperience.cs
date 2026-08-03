@@ -64,6 +64,7 @@ namespace Coop.Core
             this.setCrashPhase = setCrashPhase ?? (_ => { });
 
             messageBroker.Subscribe<AttemptJoin>(Handle);
+            messageBroker.Subscribe<CancelJoinAttempt>(Handle);
             messageBroker.Subscribe<AttemptHost>(Handle);
             messageBroker.Subscribe<HostSaveGame>(Handle);
             messageBroker.Subscribe<EndCoopMode>(Handle);
@@ -104,6 +105,17 @@ namespace Coop.Core
             };
 
             StartAsClient(configuration, advertisementConfig);
+        }
+
+        private void Handle(MessagePayload<CancelJoinAttempt> obj)
+        {
+            // Only a client attempt that has not connected yet can be cancelled; a server session
+            // is never a join attempt, an established session goes through the normal leave flow,
+            // and with no session this is a no-op.
+            if (container == null || ModInformation.IsServer || clientConnectedOnce) return;
+
+            Logger.Information("Player cancelled the join attempt");
+            messageBroker.Publish(this, new EndCoopMode());
         }
 
         private void Handle(MessagePayload<AttemptHost> obj)
@@ -392,6 +404,7 @@ namespace Coop.Core
                 clientConnectedOnce = false;
 
                 messageBroker.Publish(this, new CoopModeEnded());
+                messageBroker.Publish(this, new JoinAttemptEnded());
             }, context: nameof(EndCoopMode));
         }
 

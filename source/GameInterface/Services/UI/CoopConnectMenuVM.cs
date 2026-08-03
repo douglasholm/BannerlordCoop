@@ -33,6 +33,8 @@ public class CoopConnectMenuVM : ViewModel, IDisposable
     private string steamLobbyHostSearchText = string.Empty;
     private string steamLobbyStatusText = string.Empty;
     private bool isRefreshingSteamLobbies;
+    private bool isConnecting;
+    private string connectingStatusText = string.Empty;
     private bool disposed;
     private int lobbyRequestGeneration;
     private int filteredSteamLobbyCount;
@@ -40,6 +42,7 @@ public class CoopConnectMenuVM : ViewModel, IDisposable
     private int steamLobbyPageIndex;
 
     public string JoinButtonText => "Join";
+    public string CancelConnectButtonText => "Cancel";
     public string RefreshButtonText => "Refresh";
     public string SearchButtonText => "Search";
     public string PreviousPageButtonText => "Previous";
@@ -93,6 +96,8 @@ public class CoopConnectMenuVM : ViewModel, IDisposable
     {
         this.steamLobbyBrowser = steamLobbyBrowser;
         this.messageBroker = messageBroker ?? throw new ArgumentNullException(nameof(messageBroker));
+
+        this.messageBroker.Subscribe<JoinAttemptEnded>(Handle_JoinAttemptEnded);
 
         Tabs = new MBBindingList<CoopConnectionTabVM>
         {
@@ -241,6 +246,37 @@ public class CoopConnectMenuVM : ViewModel, IDisposable
         }
     }
 
+    [DataSourceProperty]
+    public bool IsConnecting
+    {
+        get => isConnecting;
+        private set
+        {
+            if (isConnecting == value) return;
+
+            isConnecting = value;
+            OnPropertyChanged(nameof(IsConnecting));
+            OnPropertyChanged(nameof(IsConnectFormEnabled));
+        }
+    }
+
+    [DataSourceProperty]
+    public bool IsConnectFormEnabled => !isConnecting;
+
+    [DataSourceProperty]
+    public string ConnectingStatusText
+    {
+        get => connectingStatusText;
+        private set
+        {
+            value ??= string.Empty;
+            if (connectingStatusText == value) return;
+
+            connectingStatusText = value;
+            OnPropertyChanged(nameof(ConnectingStatusText));
+        }
+    }
+
     public void ActionRefreshSteamLobbies()
     {
         if (disposed || IsRefreshingSteamLobbies) return;
@@ -295,6 +331,8 @@ public class CoopConnectMenuVM : ViewModel, IDisposable
 
     public void ActionConnect()
     {
+        if (IsConnecting) return;
+
         if (!int.TryParse(connectPort, out var port) || port < IPEndPoint.MinPort || port > IPEndPoint.MaxPort)
         {
             InformationManager.DisplayMessage(new InformationMessage("ERROR: The connection port is invalid"));
@@ -330,6 +368,12 @@ public class CoopConnectMenuVM : ViewModel, IDisposable
                 }
             }
 
+            // Entered before the publish: the fan-out is synchronous, so a subscriber that ends
+            // the attempt inline publishes JoinAttemptEnded during it, and the reset must not be
+            // overwritten afterwards.
+            ConnectingStatusText = $"Connecting to {connectIP}:{port}...";
+            IsConnecting = true;
+
             messageBroker.Publish(this, new AttemptJoin(ip, port, connectPassword, steamInvites));
         }
         catch (Exception ex)
@@ -341,7 +385,25 @@ public class CoopConnectMenuVM : ViewModel, IDisposable
 
     public void ActionCancel()
     {
+        if (IsConnecting)
+        {
+            // Stop the connect retry loop but keep the screen up, so the player can correct
+            // the address and try again.
+            messageBroker.Publish(this, new CancelJoinAttempt());
+            IsConnecting = false;
+            ConnectingStatusText = string.Empty;
+            return;
+        }
+
         ScreenManager.PopScreen();
+    }
+
+    private void Handle_JoinAttemptEnded(MessagePayload<JoinAttemptEnded> payload)
+    {
+        // Covers attempts that end without the cancel button: a rejected password, a join
+        // watchdog timeout, or any other session teardown.
+        IsConnecting = false;
+        ConnectingStatusText = string.Empty;
     }
 
     public void ActionDiscord() => CommunityLinks.OpenDiscord();
@@ -359,6 +421,7 @@ public class CoopConnectMenuVM : ViewModel, IDisposable
         if (disposed) return;
 
         disposed = true;
+        messageBroker.Unsubscribe<JoinAttemptEnded>(Handle_JoinAttemptEnded);
         lobbyRequestGeneration++;
         IsRefreshingSteamLobbies = false;
         discoveredSteamLobbies.Clear();
@@ -367,7 +430,9 @@ public class CoopConnectMenuVM : ViewModel, IDisposable
 
     private void SelectTab(CoopConnectionTabVM tab)
     {
-        if (disposed || tab == null || SelectedTab == tab) return;
+        // Locked while connecting: the connecting indicator lives on the direct tab, and a
+        // hidden in-flight attempt would turn the back arrow into a surprise cancel.
+        if (disposed || tab == null || SelectedTab == tab || IsConnecting) return;
 
         if (SelectedTab != null)
         {
@@ -487,6 +552,13 @@ public class CoopConnectMenuVM : ViewModel, IDisposable
     private void RequestSteamLobbyJoin(ulong lobbyId)
     {
         if (disposed || lobbyId == 0) return;
+
+        if (IsConnecting)
+        {
+            InformationManager.DisplayMessage(new InformationMessage(
+                "Cancel the current connection attempt before joining a lobby"));
+            return;
+        }
 
         messageBroker.Publish(this, new JoinSteamLobby(lobbyId));
     }

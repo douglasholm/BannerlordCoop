@@ -1,7 +1,9 @@
 ﻿using Common;
 using Common.Messaging;
 using Common.Network.Session;
+using Common.Network.Session.Messages;
 using GameInterface.Services.UI;
+using GameInterface.Services.UI.Messages;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -224,6 +226,126 @@ public class CoopConnectMenuVMTests
         Assert.Equal(1, activationCount);
     }
 
+    [Fact]
+    public void ActionConnect_PublishesAttemptJoinAndEntersTheConnectingState()
+    {
+        var browser = new TestSteamLobbyBrowser();
+        using var messageBroker = new MessageBroker();
+        using var viewModel = new CoopConnectMenuVM(browser, messageBroker);
+        var attempts = new MessageCapture<AttemptJoin>(messageBroker);
+
+        viewModel.Ip = "127.0.0.1";
+        viewModel.ActionConnect();
+
+        Assert.Single(attempts.Messages);
+        Assert.True(viewModel.IsConnecting);
+        Assert.False(viewModel.IsConnectFormEnabled);
+        Assert.Equal("Connecting to 127.0.0.1:4200...", viewModel.ConnectingStatusText);
+    }
+
+    [Fact]
+    public void ActionConnect_WhileConnecting_DoesNotStartASecondAttempt()
+    {
+        var browser = new TestSteamLobbyBrowser();
+        using var messageBroker = new MessageBroker();
+        using var viewModel = new CoopConnectMenuVM(browser, messageBroker);
+        var attempts = new MessageCapture<AttemptJoin>(messageBroker);
+
+        viewModel.Ip = "127.0.0.1";
+        viewModel.ActionConnect();
+        viewModel.ActionConnect();
+
+        Assert.Single(attempts.Messages);
+    }
+
+    [Fact]
+    public void ActionCancel_WhileConnecting_EndsTheAttemptAndKeepsTheScreen()
+    {
+        var browser = new TestSteamLobbyBrowser();
+        using var messageBroker = new MessageBroker();
+        using var viewModel = new CoopConnectMenuVM(browser, messageBroker);
+        var cancellations = new MessageCapture<CancelJoinAttempt>(messageBroker);
+
+        viewModel.Ip = "127.0.0.1";
+        viewModel.ActionConnect();
+        viewModel.ActionCancel();
+
+        Assert.Single(cancellations.Messages);
+        Assert.False(viewModel.IsConnecting);
+        Assert.True(viewModel.IsConnectFormEnabled);
+        Assert.Equal(string.Empty, viewModel.ConnectingStatusText);
+    }
+
+    [Fact]
+    public void JoinAttemptEnded_ResetsTheConnectingState()
+    {
+        var browser = new TestSteamLobbyBrowser();
+        using var messageBroker = new MessageBroker();
+        using var viewModel = new CoopConnectMenuVM(browser, messageBroker);
+
+        viewModel.Ip = "127.0.0.1";
+        viewModel.ActionConnect();
+        Assert.True(viewModel.IsConnecting);
+
+        messageBroker.Publish(this, new JoinAttemptEnded());
+
+        Assert.False(viewModel.IsConnecting);
+        Assert.True(viewModel.IsConnectFormEnabled);
+    }
+
+    [Fact]
+    public void SteamLobbyJoin_WhenIdle_PublishesTheLobbyJoinRequest()
+    {
+        var browser = new TestSteamLobbyBrowser();
+        using var messageBroker = new MessageBroker();
+        using var viewModel = new CoopConnectMenuVM(browser, messageBroker);
+        var lobbyJoins = new MessageCapture<JoinSteamLobby>(messageBroker);
+
+        SelectSteamLobbiesTab(viewModel);
+        browser.Complete(CreateLobby(1, "Mountain King"));
+
+        Assert.Single(viewModel.SteamLobbies).ExecuteJoin();
+
+        Assert.Equal(1ul, Assert.Single(lobbyJoins.Messages).LobbyId);
+    }
+
+    [Fact]
+    public void SteamLobbyJoin_WhileConnecting_IsIgnored()
+    {
+        var browser = new TestSteamLobbyBrowser();
+        using var messageBroker = new MessageBroker();
+        using var viewModel = new CoopConnectMenuVM(browser, messageBroker);
+        var lobbyJoins = new MessageCapture<JoinSteamLobby>(messageBroker);
+
+        SelectSteamLobbiesTab(viewModel);
+        browser.Complete(CreateLobby(1, "Mountain King"));
+
+        viewModel.Ip = "127.0.0.1";
+        viewModel.ActionConnect();
+        Assert.Single(viewModel.SteamLobbies).ExecuteJoin();
+
+        Assert.Empty(lobbyJoins.Messages);
+    }
+
+    [Fact]
+    public void SelectTab_WhileConnecting_StaysOnTheDirectTab()
+    {
+        var browser = new TestSteamLobbyBrowser();
+        using var messageBroker = new MessageBroker();
+        using var viewModel = new CoopConnectMenuVM(browser, messageBroker);
+
+        viewModel.Ip = "127.0.0.1";
+        viewModel.ActionConnect();
+        viewModel.Tabs[1].ExecuteSelection();
+
+        Assert.Equal(CoopConnectMenuVM.DirectTabId, viewModel.SelectedTab.Id);
+
+        viewModel.ActionCancel();
+        viewModel.Tabs[1].ExecuteSelection();
+
+        Assert.Equal(CoopConnectMenuVM.SteamLobbiesTabId, viewModel.SelectedTab.Id);
+    }
+
     private static void SelectSteamLobbiesTab(CoopConnectMenuVM viewModel)
     {
         Assert.Equal(CoopConnectMenuVM.SteamLobbiesTabId, viewModel.Tabs[1].Id);
@@ -245,6 +367,20 @@ public class CoopConnectMenuVMTests
     private static string[] VisibleHosts(CoopConnectMenuVM viewModel)
     {
         return viewModel.SteamLobbies.Select(lobby => lobby.HostText).ToArray();
+    }
+
+    // The broker weakly references the subscription's target, which is this instance; the
+    // test's local variable is what keeps the subscription alive for the test's duration.
+    private sealed class MessageCapture<T> where T : IMessage
+    {
+        public MessageCapture(IMessageBroker messageBroker)
+        {
+            messageBroker.Subscribe<T>(Capture);
+        }
+
+        public List<T> Messages { get; } = new();
+
+        private void Capture(MessagePayload<T> payload) => Messages.Add(payload.What);
     }
 
     private sealed class TestSteamLobbyBrowser : ISteamLobbyBrowser

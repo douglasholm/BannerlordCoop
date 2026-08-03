@@ -51,7 +51,8 @@
                         <EditableTextWidget WidthSizePolicy="Fixed" SuggestedWidth="390" HeightSizePolicy="Fixed" SuggestedHeight="58"
                                             VerticalAlignment="Center" Brush="ScoreboardPanels_2" Brush.AlphaFactor="0.75"
                                             Brush.FontSize="28" Brush.TextHorizontalAlignment="Center"
-                                            Brush.TextVerticalAlignment="Center" Text="@Ip"/>
+                                            Brush.TextVerticalAlignment="Center" Text="@Ip"
+                                            IsEnabled="@IsConnectFormEnabled"/>
                         <HintWidget DataSource="{ServerAddressHint}" WidthSizePolicy="Fixed" SuggestedWidth="44"
                                     HeightSizePolicy="StretchToParent" MarginLeft="14"
                                     Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint">
@@ -74,7 +75,8 @@
                         <EditableTextWidget WidthSizePolicy="Fixed" SuggestedWidth="390" HeightSizePolicy="Fixed" SuggestedHeight="58"
                                             VerticalAlignment="Center" Brush="ScoreboardPanels_2" Brush.AlphaFactor="0.75"
                                             Brush.FontSize="28" Brush.TextHorizontalAlignment="Center"
-                                            Brush.TextVerticalAlignment="Center" Text="@Port"/>
+                                            Brush.TextVerticalAlignment="Center" Text="@Port"
+                                            IsEnabled="@IsConnectFormEnabled"/>
                         <HintWidget DataSource="{PortHint}" WidthSizePolicy="Fixed" SuggestedWidth="44"
                                     HeightSizePolicy="StretchToParent" MarginLeft="14"
                                     Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint">
@@ -98,7 +100,8 @@
                                             VerticalAlignment="Center" Brush="ScoreboardPanels_2" Brush.AlphaFactor="0.75"
                                             Brush.FontSize="28" Brush.TextHorizontalAlignment="Center"
                                             Brush.TextVerticalAlignment="Center" RealText="@Password"
-                                            IsObfuscationEnabled="true" MaxLength="128"/>
+                                            IsObfuscationEnabled="true" MaxLength="128"
+                                            IsEnabled="@IsConnectFormEnabled"/>
                         <HintWidget DataSource="{PasswordHint}" WidthSizePolicy="Fixed" SuggestedWidth="44"
                                     HeightSizePolicy="StretchToParent" MarginLeft="14"
                                     Command.HoverBegin="ExecuteBeginHint" Command.HoverEnd="ExecuteEndHint">
@@ -112,8 +115,20 @@
                     </ListPanel>
 
                     <Standard.Button WidthSizePolicy="Fixed" SuggestedWidth="160" HeightSizePolicy="Fixed" SuggestedHeight="64"
-                                     HorizontalAlignment="Center" MarginTop="30"
+                                     HorizontalAlignment="Center" MarginTop="30" IsDisabled="@IsConnecting"
                                      Command.Click="ActionConnect" Parameter.Text="@JoinButtonText"/>
+
+                    <TextWidget Id="DirectConnectingStatus" WidthSizePolicy="StretchToParent"
+                                HeightSizePolicy="Fixed" SuggestedHeight="52" MarginTop="16"
+                                IsVisible="@IsConnecting" Brush="Clan.TabControl.Text"
+                                Brush.FontSize="24" Brush.FontColor="#B8B8B8FF"
+                                Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center"
+                                Text="@ConnectingStatusText"/>
+
+                    <Standard.Button Id="DirectConnectingCancelButton" WidthSizePolicy="Fixed" SuggestedWidth="160"
+                                     HeightSizePolicy="Fixed" SuggestedHeight="64"
+                                     HorizontalAlignment="Center" MarginTop="8" IsVisible="@IsConnecting"
+                                     Command.Click="ActionCancel" Parameter.Text="@CancelConnectButtonText"/>
                   </Children>
                 </ListPanel>
 

@@ -1,4 +1,5 @@
 ﻿using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Xunit;
@@ -58,6 +59,33 @@ public class CoopConnectionUIMovieTests
 
         Assert.Equal("334", FindById(document, "LobbyListContainer")
             .Attribute("SuggestedHeight")?.Value);
+    }
+
+    [Fact]
+    public void DirectConnection_BindsTheConnectingState()
+    {
+        var document = XDocument.Load(FindMoviePath());
+
+        var connectButton = Assert.Single(document.Descendants(),
+            element => element.Attribute("Command.Click")?.Value == "ActionConnect");
+        Assert.Equal("@IsConnecting", connectButton.Attribute("IsDisabled")?.Value);
+
+        var status = FindById(document, "DirectConnectingStatus");
+        Assert.Equal("@IsConnecting", status.Attribute("IsVisible")?.Value);
+        Assert.Equal("@ConnectingStatusText", status.Attribute("Text")?.Value);
+
+        var cancelButton = FindById(document, "DirectConnectingCancelButton");
+        Assert.Equal("@IsConnecting", cancelButton.Attribute("IsVisible")?.Value);
+        Assert.Equal("ActionCancel", cancelButton.Attribute("Command.Click")?.Value);
+        Assert.Equal("@CancelConnectButtonText", cancelButton.Attribute("Parameter.Text")?.Value);
+
+        // Every input on the direct-connection form locks while a connect attempt is running.
+        var directPanel = Assert.Single(document.Descendants("ListPanel"),
+            element => element.Attribute("IsVisible")?.Value == "@IsDirectTabVisible");
+        var directInputs = directPanel.Descendants("EditableTextWidget").ToArray();
+        Assert.Equal(3, directInputs.Length);
+        Assert.All(directInputs, input =>
+            Assert.Equal("@IsConnectFormEnabled", input.Attribute("IsEnabled")?.Value));
     }
 
     private static XElement FindById(XDocument document, string id)
