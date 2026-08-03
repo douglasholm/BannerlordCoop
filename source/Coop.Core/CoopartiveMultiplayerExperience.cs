@@ -115,6 +115,9 @@ namespace Coop.Core
             if (container == null || ModInformation.IsServer || clientConnectedOnce) return;
 
             Logger.Information("Player cancelled the join attempt");
+            // Published before EndCoopMode: that message synchronously destroys the container the
+            // information-message handler lives in, and the handler only defers the UI call itself.
+            messageBroker.Publish(this, new SendInformationMessage("Connection attempt cancelled"));
             messageBroker.Publish(this, new EndCoopMode());
         }
 
