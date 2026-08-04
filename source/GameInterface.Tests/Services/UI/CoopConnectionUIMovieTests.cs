@@ -66,9 +66,12 @@ public class CoopConnectionUIMovieTests
     {
         var document = XDocument.Load(FindMoviePath());
 
+        // The Join button gives its place to the status line and Cancel while connecting,
+        // rather than sitting there disabled next to them.
         var connectButton = Assert.Single(document.Descendants(),
             element => element.Attribute("Command.Click")?.Value == "ActionConnect");
-        Assert.Equal("@IsConnecting", connectButton.Attribute("IsDisabled")?.Value);
+        Assert.Equal("@IsConnectFormEnabled", connectButton.Attribute("IsVisible")?.Value);
+        Assert.Null(connectButton.Attribute("IsDisabled"));
 
         var status = FindById(document, "DirectConnectingStatus");
         Assert.Equal("@IsConnecting", status.Attribute("IsVisible")?.Value);
